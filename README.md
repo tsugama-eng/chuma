@@ -1,9 +1,9 @@
-# CHUMA / CHOMVG — Alignment-Free Read Counting & Shift-Based Variant Calling
+# CHUMA — Character-level Hash-Utilizing Mapping Algorithm
 
 [![Release](https://shields.io[YOUR_USERNAME]/[YOUR_REPO])](https://github.com[YOUR_USERNAME]/[YOUR_REPO]/releases)
 [![License: MIT](https://shields.io)](LICENSE)
 
-**CHUMA** (CPU/OpenMP) and **CHOMVG** (NVIDIA CUDA GPU) are ultra-fast, alignment-free tools for simultaneous **RNA-seq read quantification (raw counts & TPM)**, **protein ortholog mapping**, and **shift-based variant calling (SNPs, Indels, and intron-retention signals)** directly from FASTA/FASTQ files without generating intermediate BAMs.
+**CHUMA** (CPU/OpenMP) is a fast, lightweight algorithm for sequence mapping in **RNA-seq read quantification (raw counts & TPM)**, **shift-based variant calling (SNPs, Indels, and intron-retention signals)**, **protein ortholog mapping** and any other analyses using DNA, RNA and protein sequences.
 
 Part of the **KINGS-OWL** web & CLI bioinformatics suite: `https://[YOUR_UNIVERSITY_SERVER]/kings-owl/`
 
