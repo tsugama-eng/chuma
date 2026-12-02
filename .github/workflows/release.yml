@@ -45,18 +45,13 @@ jobs:
           g++ -O3 -fopenmp -march=x86-64 -static-libstdc++ -static-libgcc chuma.cpp -o chuma
           strip chuma
 
-      - name: Compile CUDA Version (chomvg - Multi-GPU Arch)
+      - name: Compile CUDA Version
         run: |
           nvcc -O3 -DUSE_CUDA -cudart static \
-            -gencode arch=compute_70,code=sm_70 \
             -gencode arch=compute_75,code=sm_75 \
             -gencode arch=compute_80,code=sm_80 \
-            -gencode arch=compute_86,code=sm_86 \
-            -gencode arch=compute_89,code=sm_89 \
-            -gencode arch=compute_90,code=sm_90 \
-            -gencode arch=compute_90,code=compute_90 \
-            -Xcompiler "-fopenmp -march=x86-64" \
-            chomvg.cpp cuda_kernels.cu -o chuma_gpu
+            -gencode arch=compute_86,code=[sm_86,compute_86] \
+            chomvg.cpp cuda_kernels.cu -o chomvg-cuda -lgomp
           mv chuma_gpu chomvg
           strip chomvg
 
