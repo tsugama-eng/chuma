@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./chuma_top.png" alt="CHUMA logo" width="225">
+  <img src="./chuma_top.png" alt="CHUMA logo" width="450">
 </p>
 
 # CHUMA — Character-level Hash-Utilizing Mapping Algorithm
