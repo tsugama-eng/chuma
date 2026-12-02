@@ -6,8 +6,6 @@
 
 **CHUMA** (CPU/OpenMP) is a fast, lightweight algorithm for sequence mapping in **RNA-seq read quantification (raw counts & TPM)**, **shift-based variant calling (SNPs, Indels, and intron-retention signals)**, **protein ortholog mapping** and any other analyses using DNA, RNA and protein sequences.
 
-Part of the **KINGS-OWL** web & CLI bioinformatics suite: `https://[YOUR_UNIVERSITY_SERVER]/kings-owl/`
-
 ---
 
 ## Installation
