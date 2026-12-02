@@ -35,8 +35,8 @@ sudo apt install ./chuma_1.0.0_amd64.deb
 
 #### Compile CPU Version (`chuma`)
 ```bash
-git clone https://github.com[YOUR_USERNAME]/[YOUR_REPO].git
-cd [YOUR_REPO]
+git clone https://github.com/tsugama-eng/chuma
+cd chuma
 g++ -O3 -march=native -fopenmp chuma.cpp -o chuma
 ```
 
@@ -125,5 +125,4 @@ chomvg -p -v -o results/gpu_run reference.fasta sample1_R1.fq.gz sample1_R2.fq.g
 
 ## Interactive Algorithm Overview & Web Portal
 
-- **Interactive Visual Walkthrough:** `https://[YOUR_USERNAME].github.io/[YOUR_REPO]/animation.html`
-- **KINGS-OWL Web Portal:** `https://[YOUR_UNIVERSITY_SERVER]/kings-owl/`
+- **Interactive Visual Walkthrough:** `https://tsugama-eng.github.io/chuma/`
