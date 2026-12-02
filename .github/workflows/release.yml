@@ -51,8 +51,7 @@ jobs:
             -gencode arch=compute_75,code=sm_75 \
             -gencode arch=compute_80,code=sm_80 \
             -gencode arch=compute_86,code=[sm_86,compute_86] \
-            chomvg.cpp cuda_kernels.cu -o chomvg-cuda -lgomp
-          mv chuma_gpu chomvg
+            chomvg.cpp cuda_kernels.cu -o chomvg -lgomp
           strip chomvg
 
       - name: Build Combined .deb Package
