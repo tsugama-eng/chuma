@@ -23,7 +23,7 @@ sudo apt install chuma
 Alternatively, download the `.deb` package directly from [Releases](https://github.com/tsugama-eng/chuma/releases):
 
 ```bash
-wget https://github.com[YOUR_USERNAME]/[YOUR_REPO]/releases/latest/download/chuma_1.0.0_amd64.deb
+wget https://github.com/tsugama-eng/chuma/releases/latest/download/chuma_1.0.0_amd64.deb
 sudo apt install ./chuma_1.0.0_amd64.deb
 ```
 
