@@ -65,24 +65,23 @@ jobs:
           PKG_DIR="chuma_${CLEAN_VER}_amd64"
           mkdir -p ${PKG_DIR}/usr/local/bin
           mkdir -p ${PKG_DIR}/DEBIAN
-
           cp chuma ${PKG_DIR}/usr/local/bin/
           cp chomvg ${PKG_DIR}/usr/local/bin/
           chmod 755 ${PKG_DIR}/usr/local/bin/chuma ${PKG_DIR}/usr/local/bin/chomvg
 
-          cat << 'EOF' > ${PKG_DIR}/DEBIAN/control
-Package: chuma
-Version: __VERSION__
-Section: science
-Priority: optional
-Architecture: amd64
-Depends: libc6 (>= 2.34), libstdc++6 (>= 11), libgomp1
-Maintainer: tsugama-eng <tsugama-eng@users.noreply.github.com>
-Description: Ultra-fast alignment-free read counting and variant calling (CPU & CUDA)
- Provides 'chuma' (OpenMP CPU) and 'chomvg' (NVIDIA CUDA GPU) for rapid k-mer
- offset voting, RNA-seq quantification, and shift-based variant calling.
-EOF
-          sed -i "s/__VERSION__/${CLEAN_VER}/" ${PKG_DIR}/DEBIAN/control
+          printf "%s\n" \
+            "Package: chuma" \
+            "Version: ${CLEAN_VER}" \
+            "Section: science" \
+            "Priority: optional" \
+            "Architecture: amd64" \
+            "Depends: libc6 (>= 2.34), libstdc++6 (>= 11), libgomp1" \
+            "Maintainer: tsugama-eng <tsugama-eng@users.noreply.github.com>" \
+            "Description: Ultra-fast alignment-free read counting and variant calling (CPU & CUDA)" \
+            " Provides 'chuma' (OpenMP CPU) and 'chomvg' (NVIDIA CUDA GPU) for rapid k-mer" \
+            " offset voting, RNA-seq quantification, and shift-based variant calling." \
+            > ${PKG_DIR}/DEBIAN/control
+
           dpkg-deb --build ${PKG_DIR}
 
       - name: Create GitHub Release with Binaries & .deb
