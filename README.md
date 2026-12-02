@@ -1,7 +1,8 @@
-# CHUMA — Character-level Hash-Utilizing Mapping Algorithm
+<p align="center">
+  <img src="./chuma_top.png" alt="CHUMA logo" width="225">
+</p>
 
-[![Release](https://shields.io[YOUR_USERNAME]/[YOUR_REPO])](https://github.com[YOUR_USERNAME]/[YOUR_REPO]/releases)
-[![License: MIT](https://shields.io)](LICENSE)
+# CHUMA — Character-level Hash-Utilizing Mapping Algorithm
 
 **CHUMA** (CPU/OpenMP) is a fast, lightweight algorithm for sequence mapping in **RNA-seq read quantification (raw counts & TPM)**, **shift-based variant calling (SNPs, Indels, and intron-retention signals)**, **protein ortholog mapping** and any other analyses using DNA, RNA and protein sequences.
 
@@ -16,12 +17,12 @@ Part of the **KINGS-OWL** web & CLI bioinformatics suite: `https://[YOUR_UNIVERS
 Add the repository and install both `chuma` and `chomvg` using `apt`:
 
 ```bash
-echo "deb [trusted=yes] https://[YOUR_USERNAME].github.io/[YOUR_REPO] ./" | sudo tee /etc/apt/sources.list.d/chuma.list
+echo "deb [trusted=yes] https://tsugama-eng.github.io/chuma/ ./" | sudo tee /etc/apt/sources.list.d/chuma.list
 sudo apt update
 sudo apt install chuma
 ```
 
-Alternatively, download the `.deb` package directly from [Releases](https://github.com[YOUR_USERNAME]/[YOUR_REPO]/releases):
+Alternatively, download the `.deb` package directly from [Releases](https://github.com/tsugama-eng/chuma/releases):
 
 ```bash
 wget https://github.com[YOUR_USERNAME]/[YOUR_REPO]/releases/latest/download/chuma_1.0.0_amd64.deb
