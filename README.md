@@ -125,4 +125,4 @@ chomvg -p -v -o results/gpu_run reference.fasta sample1_R1.fq.gz sample1_R2.fq.g
 
 ## Interactive Algorithm Overview & Web Portal
 
-[https://tsugama-eng.github.io/chuma/](https://tsugama-eng.github.io/chuma/cho-mvc_animation.html)
+[https://tsugama-eng.github.io/chuma/cho-mvc_animation.html](https://tsugama-eng.github.io/chuma/cho-mvc_animation.html)
