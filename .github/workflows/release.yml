@@ -90,6 +90,7 @@ jobs:
       - name: Prepare APT Repository for GitHub Pages
         run: |
           mkdir -p apt-repo
+          cp index.html apt-repo/
           cp chuma_*_amd64.deb apt-repo/
           cd apt-repo
           dpkg-scanpackages --multiversion . > Packages
