@@ -1182,7 +1182,7 @@ int main(int argc, char* argv[]) {
 
                         uint32_t gene_id = top_gid;
                         const auto& ref_seq = gene_seqs_2bit[gene_id];
-                        if (top_off1 < 0 || (top_off1 + static_cast<int32_t>(read_len)) > static_cast<int32_t>(ref_seq.size())) continue;
+                        if (!is_protein_mode && (top_off1 < 0 || (top_off1 + static_cast<int32_t>(read_len)) > static_cast<int32_t>(ref_seq.size()))) continue;
 
                         valid_reads++; mapped_reads++;
                         local_gene_counts[gene_id] += 1.0;
