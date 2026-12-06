@@ -6,14 +6,14 @@
 #include <iomanip>
 #include <cctype>
 #include <omp.h>
-#include <unistd.h> 
+#include <unistd.h>
 #include <unordered_map>
 #include <cmath>
-#include <cstdint>  
-#include <utility>  
-#include <memory>   
-#include <sstream>  
-#include <map>      
+#include <cstdint>
+#include <utility>
+#include <memory>
+#include <sstream>
+#include <map>
 #include <cstring>
 #include <tuple>
 
@@ -79,41 +79,41 @@ struct MatchInfo {
 
 struct PairReadData {
     std::string id;
-    std::vector<uint8_t> r1_seq_2bit;  
+    std::vector<uint8_t> r1_seq_2bit;
     std::string r1_raw_seq;
     std::string r1_raw_qual;
     bool r1_is_mapped = false;
     int32_t r1_mapped_pos = -1;
-    uint16_t r1_sam_flag = 4; 
+    uint16_t r1_sam_flag = 4;
 
-    std::vector<uint8_t> r2_seq_2bit;  
+    std::vector<uint8_t> r2_seq_2bit;
     std::string r2_raw_seq;
     std::string r2_raw_qual;
     bool r2_is_mapped = false;
     int32_t r2_mapped_pos = -1;
-    uint16_t r2_sam_flag = 4; 
+    uint16_t r2_sam_flag = 4;
 
     uint32_t mapped_gene_id = 0;
     bool is_proper_pair = false;
 };
 
 struct DetectedVariant {
-    uint32_t gene_id;  
-    uint32_t pos;      
+    uint32_t gene_id;
+    uint32_t pos;
     std::string ref_str;
     std::string alt_str;
     double weight;
 };
 
 struct FlatMapBucket {
-    uint64_t key = 0xFFFFFFFFFFFFFFFFULL; 
+    uint64_t key = 0xFFFFFFFFFFFFFFFFULL;
     const MatchInfo* data_ptr = nullptr; // 🎯 ロード時 (-L)：巨大プールを直接指す生のポインタ
     uint32_t size = 0;                   // 要素数
     std::vector<MatchInfo> values;       // 🎯 構築時 (-E)：オンザフライビルド時に通常通り使用するバッファ
 };
 
 // 🎯 全バケットのデータを1つに集約する巨大な1次元配列
-std::vector<MatchInfo> global_match_pool; 
+std::vector<MatchInfo> global_match_pool;
 
 class SuperFastFlatMap {
 private:
@@ -132,7 +132,7 @@ public:
     void resize(size_t expected_elements) {
         num_buckets = static_cast<size_t>(expected_elements * 1.2);
         if (num_buckets == 0) num_buckets = 1;
-        mask = 0; 
+        mask = 0;
         table.assign(num_buckets, FlatMapBucket());
     }
 
@@ -176,7 +176,7 @@ public:
         for (auto& bucket : table) {
             if (bucket.key != 0xFFFFFFFFFFFFFFFFULL) {
                 bucket.size = static_cast<uint32_t>(bucket.values.size()); // サイズの同期のみ実行
-                
+
                 // 物理メモリ空間 global_match_pool にデータを連続コピー
                 for (size_t j = 0; j < bucket.values.size(); ++j) {
                     global_match_pool[current_idx].gene_id = bucket.values[j].gene_id;
@@ -200,7 +200,7 @@ public:
             idx = (idx + 1) % num_buckets;
             steps++;
         }
-        return {nullptr, 0}; 
+        return {nullptr, 0};
     }
 
     inline size_t get_current_size(uint64_t key) const {
@@ -236,11 +236,11 @@ void print_usage(const char* prog_name) {
               << "Options:\n"
               << "  -E FILE   Export compiled flat-map index to FILE (Stops after build)\n"
               << "  -L FILE   Load pre-built flat-map index from FILE (Bypasses FASTA build)\n"
-              << "  -k INT    k-mer length [default: 20 for DNA, 6 for Protein (-P)]\n"
+              << "  -k INT    k-mer length [default: 20 for DNA, 9 for Protein (-P)]\n"
               << "  -o STR    Output prefix [default: result]\n"
               << "  -t INT    Number of OpenMP threads [default: Max available]\n"
               << "  -g STR    GFF3 file for exon/intron genomic carving [default: None]\n"
-              << "  -w INT    Window step for index sampling [default: 1]\n"
+              << "  -w INT    Window step for index sampling [default: 1 for DNA, 3 for Protein (-P)]\n"
               << "  -W INT    Lead window step for read streaming [default: 1]\n"
               << "  -r INT    Repeat mask cutoff [default: 0]\n"
               << "  -p        Enable Pair-End processing mode\n"
@@ -275,59 +275,61 @@ int main(int argc, char* argv[]) {
     std::string out_prefix = "result";
     int num_threads = omp_get_max_threads();
 
-    bool is_pair_end = false; 
+    bool is_pair_end = false;
     bool enable_variant_calling = false;
-    bool enable_sam_output = false; 
+    bool enable_sam_output = false;
     std::string fastq1_file;
-    std::string fastq2_file; 
+    std::string fastq2_file;
     std::string gff_file = "";
     bool use_gff_mode = false;
     std::string manifest_file = "";
-    size_t window_step = 0; 
+    size_t window_step = 0;
 
     bool is_protein_mode = false;
     bool is_strand_specific = false;
-    size_t kmer_len = 0; 
-    size_t repeat_mask_cutoff = 0; 
-    std::string index_export_file = ""; 
-    std::string index_load_file = "";   
-    uint32_t num_genes = 0;             
+    size_t kmer_len = 0;
+    size_t repeat_mask_cutoff = 0;
+    std::string index_export_file = "";
+    std::string index_load_file = "";
+    uint32_t num_genes = 0;
 
-    size_t read_window_step = 1; 
+    size_t read_window_step = 1;
 
     bool is_index_export_mode = false; // 🎯 -E フラグが押されたかどうかの管理
-    
+
     int opt;
     while ((opt = getopt(argc, argv, "k:o:t:g:m:w:W:r:E:L:pPvsh")) != -1) {
         switch (opt) {
             case 'W': read_window_step = std::stoul(optarg); break;
-            case 'r': repeat_mask_cutoff = std::stoul(optarg); break; 
-            case 'E': 
-                is_index_export_mode = true; 
+            case 'r': repeat_mask_cutoff = std::stoul(optarg); break;
+            case 'E':
+                is_index_export_mode = true;
                 index_export_file = optarg; // 🎯 【バグ修正】指定された値をファイル名として受け取る
                 break;
-            case 'L': index_load_file = optarg; break;   
+            case 'L': index_load_file = optarg; break;
             case 'k': kmer_len = std::stoul(optarg); break;
             case 'o': out_prefix = optarg; break;
             case 't': num_threads = std::stoi(optarg); break;
             case 'g': gff_file = optarg; use_gff_mode = true; break;
             case 'm': manifest_file = optarg; break;
-            case 'w': window_step = std::stoul(optarg); break; 
-            case 'p': is_pair_end = true; break;       
-            case 'P': is_protein_mode = true; break;   
+            case 'w': window_step = std::stoul(optarg); break;
+            case 'p': is_pair_end = true; break;
+            case 'P': is_protein_mode = true; break;
             case 's': is_strand_specific = true; break;
             case 'v': enable_variant_calling = true; break;
             case 'h':
             default:
-                print_usage(argv[0]); 
+                print_usage(argv[0]);
                 return 1;
         }
     }
 
     if (kmer_len == 0) {
-        kmer_len = is_protein_mode ? 6 : 20;
+        kmer_len = is_protein_mode ? 9 : 20;
     }
-    if (window_step == 0) window_step = 1;
+    if (window_step == 0) {
+        window_step = is_protein_mode ? 3 : 1;
+    }
 
     int remaining_args = argc - optind;
 
@@ -338,14 +340,14 @@ int main(int argc, char* argv[]) {
             std::cerr << "❌ Error: Index export mode requires at least a reference FASTA file argument.\n";
             return 1;
         }
-    } 
+    }
     else if (!index_load_file.empty()) {
         // Mode 2: Pre-built Load Mode (-L) -> Index is loaded from disk, so we ONLY need the FASTQ reads
         if (remaining_args < 1 && manifest_file.empty()) {
             std::cerr << "❌ Error: Pre-built index loaded via -L, but no read files (FASTQ) or manifest provided.\n";
             return 1;
         }
-    } 
+    }
     else {
         // Mode 3: Traditional On-the-fly Build & Run Mode -> Requires BOTH Reference FASTA and FASTQ Reads
         if (remaining_args < 2 && manifest_file.empty()) {
@@ -357,7 +359,7 @@ int main(int argc, char* argv[]) {
     // Assign the primary positional argument as the fasta_file
     // (Note: In Mode 2, argv[optind] represents the first FASTQ file instead of the FASTA)
     std::string fasta_file = (remaining_args > 0) ? argv[optind] : "";
-    
+
         // 🎯 [AUTOMATIC FILENAME INFERENCE]
     if (is_index_export_mode && index_export_file.empty()) {
         if (!fasta_file.empty()) {
@@ -366,7 +368,7 @@ int main(int argc, char* argv[]) {
             index_export_file = "tempref_index.chk";
         }
     }
-    
+
     struct BatchSample {
         std::string sample_name;
         std::string fq1;
@@ -404,21 +406,21 @@ int main(int argc, char* argv[]) {
     // ====================================================================
     std::vector<std::string> gene_names;
     std::vector<std::vector<uint8_t>> gene_seqs_2bit;
-    std::vector<bool> is_intergenic_target; 
-    uint64_t kmer_mask = is_protein_mode 
+    std::vector<bool> is_intergenic_target;
+    uint64_t kmer_mask = is_protein_mode
         ? ((kmer_len >= 16) ? ~0ULL : ((1ULL << (kmer_len * 4)) - 1))
         : ((kmer_len >= 32) ? ~0ULL : ((1ULL << (kmer_len * 2)) - 1));
     SuperFastFlatMap pos_index;
-    
+
     omp_set_num_threads(num_threads);
-    std::string line; 
-   
+    std::string line;
+
     std::ifstream fa_in(fasta_file);
     std::unordered_map<std::string, std::vector<uint8_t>> raw_chromosomes;
-    std::vector<std::string> chrom_order; 
+    std::vector<std::string> chrom_order;
     std::string cur_chrom = "", chrom_name = "";
 
-    
+
     // ====================================================================
     // 🎯 【既存ファイル完全自動適合版】 爆速フラットロード (-L モード)
     // ====================================================================
@@ -452,7 +454,7 @@ int main(int argc, char* argv[]) {
         uint64_t total_genes = 0;
         if (!read_bytes_from_buf(&total_genes, sizeof(total_genes))) return 1;
         num_genes = static_cast<uint32_t>(total_genes);
-        
+
         gene_names.resize(num_genes);
         gene_seqs_2bit.resize(num_genes);
         is_intergenic_target.assign(num_genes, false);
@@ -466,7 +468,7 @@ int main(int argc, char* argv[]) {
             std::vector<char> name_buf(name_len);
             read_bytes_from_buf(name_buf.data(), name_len);
             gene_names[i] = std::string(name_buf.begin(), name_buf.end());
-            
+
             uint64_t glen = 0;
             read_bytes_from_buf(&glen, sizeof(glen));
             gene_seqs_2bit[i].resize(glen);
@@ -484,13 +486,13 @@ int main(int argc, char* argv[]) {
         // 4. 【🤖 パラメータ自動検知アルゴリズム】
         // 遺伝子セクションが終わった現在の buffer_offset から、ファイル全体の末尾までの残りバイト数を計算
         uint64_t remaining_bytes = static_cast<uint64_t>(file_size) - buffer_offset;
-        
+
         // 有効バケット1つにつき、bkey(8B) と val_size(8B) = 計16バイトを必ず消費する
         uint64_t bucket_overhead = valid_bucket_count * 16;
-        
+
         // 残りバイト数からバケットヘッダーのオーバーヘッドを引いたものが、純粋な MatchInfo 配列の実体サイズ
         uint64_t pure_data_bytes = (remaining_bytes > bucket_overhead) ? (remaining_bytes - bucket_overhead) : 0;
-        
+
         // MatchInfo 1個は 8バイト (gene_id:4B + pos:4B) なので、ファイルに格納されている正確な総k-mer数が逆算できる！
         uint64_t actual_stored_kmers = pure_data_bytes / 8;
 
@@ -559,13 +561,13 @@ int main(int argc, char* argv[]) {
 
     // ====================================================================
     // 従来のオンザフライビルド処理 (FASTA から構築)
-    // ====================================================================    
-    else { 
+    // ====================================================================
+    else {
         std::ifstream check_fa(fasta_file);
         if (!check_fa) { std::cerr << "❌ Critical Error: Cannot open FASTA: \"" << fasta_file << "\"\n"; return 1; }
         check_fa.close();
-    
-        
+
+
         while (std::getline(fa_in, line)) {
             if (line.empty()) continue;
             if (line[0] == '>') {
@@ -575,7 +577,7 @@ int main(int argc, char* argv[]) {
                 chrom_name = cur_chrom;
                 chrom_order.push_back(chrom_name);
                 raw_chromosomes[chrom_name] = std::vector<uint8_t>();
-                raw_chromosomes[chrom_name].reserve(50000000); 
+                raw_chromosomes[chrom_name].reserve(50000000);
             } else {
                 if (chrom_name.empty()) continue;
                 if (line.back() == '\r') line.pop_back();
@@ -588,7 +590,7 @@ int main(int argc, char* argv[]) {
             }
         }
         fa_in.close();
-    
+
         if (!use_gff_mode) {
             for (const auto& chr : chrom_order) {
                 gene_names.push_back(chr);
@@ -598,7 +600,7 @@ int main(int argc, char* argv[]) {
         } else {
             std::unordered_map<std::string, std::vector<uint8_t>> chrom_masks;
             for (const auto& pair : raw_chromosomes) {
-                chrom_masks[pair.first].assign(pair.second.size(), 0); 
+                chrom_masks[pair.first].assign(pair.second.size(), 0);
             }
             struct GffGene { std::string chrom; size_t start; size_t end; std::string id; };
             std::vector<GffGene> target_genes;
@@ -616,13 +618,13 @@ int main(int argc, char* argv[]) {
                 if (fields.size() < 9) continue;
                 if (fields[2] == "gene") {  // 💡 fields[2] に修正
                     std::string chrom = fields[0];  // 💡 fields[0] に修正
-                    if (raw_chromosomes.find(chrom) == raw_chromosomes.end()) continue; 
+                    if (raw_chromosomes.find(chrom) == raw_chromosomes.end()) continue;
                     size_t g_start = std::stoul(fields[3]) - 1;  // 💡 fields[3] に修正
                     size_t g_end   = std::stoul(fields[4]) - 1;  // 💡 fields[4] に修正
                     if (g_start >= raw_chromosomes[chrom].size() || g_end >= raw_chromosomes[chrom].size()) continue;
                     std::string attributes = fields[8];  // 💡 fields[8] に修正
-    
-                    std::string gene_id = "Gene_" + std::to_string(target_genes.size() + 1); 
+
+                    std::string gene_id = "Gene_" + std::to_string(target_genes.size() + 1);
                     size_t id_pos = attributes.find("ID=");
                     if (id_pos != std::string::npos) {
                         size_t semi_pos = attributes.find_first_of(";\r\n", id_pos);
@@ -635,12 +637,12 @@ int main(int argc, char* argv[]) {
                 }
             }
             gff_in.close();
-    
+
             for (const auto& gene : target_genes) {
                 gene_names.push_back(gene.id);
                 std::vector<uint8_t> sliced_seq(raw_chromosomes[gene.chrom].begin() + gene.start, raw_chromosomes[gene.chrom].begin() + gene.end + 1);
                 gene_seqs_2bit.push_back(std::move(sliced_seq));
-                is_intergenic_target.push_back(false); 
+                is_intergenic_target.push_back(false);
             }
             for (const auto& chrom : chrom_order) {
                 const auto& mask_vec = chrom_masks[chrom];
@@ -656,7 +658,7 @@ int main(int argc, char* argv[]) {
                             gene_names.push_back("Intergenic_" + chrom + "_Block_" + std::to_string(block_counter++));
                             std::vector<uint8_t> sliced_intergenic(seq_vec.begin() + block_start, seq_vec.begin() + pos);
                             gene_seqs_2bit.push_back(std::move(sliced_intergenic));
-                            is_intergenic_target.push_back(true); 
+                            is_intergenic_target.push_back(true);
                             in_intergenic_block = false;
                         }
                     }
@@ -665,12 +667,12 @@ int main(int argc, char* argv[]) {
                     gene_names.push_back("Intergenic_" + chrom + "_Block_" + std::to_string(block_counter));
                     std::vector<uint8_t> sliced_intergenic(seq_vec.begin() + block_start, seq_vec.end());
                     gene_seqs_2bit.push_back(std::move(sliced_intergenic));
-                    is_intergenic_target.push_back(true); 
+                    is_intergenic_target.push_back(true);
                 }
             }
         }
-        num_genes = gene_names.size(); 
-    
+        num_genes = gene_names.size();
+
         size_t total_estimated_kmers = 0;
         for (uint32_t gid = 0; gid < num_genes; ++gid) {
             if (gene_seqs_2bit[gid].size() >= kmer_len) {
@@ -678,23 +680,23 @@ int main(int argc, char* argv[]) {
             }
         }
         pos_index.resize(total_estimated_kmers);
-    	
+
         std::cout << "🗂️  Building flat-map index..." << std::endl;
         kmer_mask = is_protein_mode ? ((kmer_len >= 16) ? ~0ULL : ((1ULL << (kmer_len * 4)) - 1)) : ((kmer_len >= 32) ? ~0ULL : ((1ULL << (kmer_len * 2)) - 1));
-        size_t total_indexed_kmers = 0; 
-    
+        size_t total_indexed_kmers = 0;
+
         for (uint32_t gid = 0; gid < num_genes; ++gid) {
             const auto& seq = gene_seqs_2bit[gid];
             if (seq.size() < kmer_len) continue;
             bool is_intergenic = is_intergenic_target[gid];
             size_t max_idx = seq.size() - kmer_len;
-            
+
             uint64_t packed = pack_initial_kmer(seq, 0, kmer_len, is_protein_mode) & kmer_mask;
             bool should_insert = (use_gff_mode && !is_intergenic) || repeat_mask_cutoff == 0 || pos_index.get_current_size(packed) < repeat_mask_cutoff;
             if (should_insert) pos_index.insert(packed, {gid, 0});
             total_indexed_kmers++;
-    
-            size_t next_target_idx = window_step; 
+
+            size_t next_target_idx = window_step;
             size_t shift_val = is_protein_mode ? 4 : 2;
             for (size_t i = 1; i <= max_idx; ++i) {
                 packed = ((packed << shift_val) | static_cast<uint64_t>(seq[i + kmer_len - 1])) & kmer_mask;
@@ -702,12 +704,12 @@ int main(int argc, char* argv[]) {
                     bool should_insert_slide = (use_gff_mode && !is_intergenic) || repeat_mask_cutoff == 0 || pos_index.get_current_size(packed) < repeat_mask_cutoff;
                     if (should_insert_slide) pos_index.insert(packed, {gid, static_cast<uint32_t>(i)});
                     total_indexed_kmers++;
-                    next_target_idx += window_step; 
+                    next_target_idx += window_step;
                 }
             }
         }
         std::cout << "✨ Index mapping completed. Total k-mers stored: " << total_indexed_kmers << std::endl;
-    
+
         if (is_index_export_mode) {
             // pos_index.flatten_after_build();
 
@@ -717,25 +719,25 @@ int main(int argc, char* argv[]) {
                 std::cerr << "❌ Error: Cannot open export index file for writing: " << index_export_file << std::endl;
                 return 1;
             }
-                    
+
             // 1. 遺伝子の総数を書き込む
             uint64_t total_genes = static_cast<uint64_t>(gene_names.size());
             out_idx.write(reinterpret_cast<const char*>(&total_genes), sizeof(total_genes));
-            
+
             // 2. 各遺伝子のメタ情報と塩基配列データを書き込む
             for (uint32_t i = 0; i < num_genes; ++i) {
                 uint64_t name_len = static_cast<uint64_t>(gene_names[i].size());
                 out_idx.write(reinterpret_cast<const char*>(&name_len), sizeof(name_len));
                 out_idx.write(gene_names[i].data(), name_len);
-                
+
                 uint64_t glen = static_cast<uint64_t>(gene_seqs_2bit[i].size());
                 out_idx.write(reinterpret_cast<const char*>(&glen), sizeof(glen));
-                
+
                 if (glen > 0) {
                     out_idx.write(reinterpret_cast<const char*>(gene_seqs_2bit[i].data()), glen);
                 }
             }
-        
+
             // 🎯【ピンポイント修正】ハッシュ挿入順バイアスを破壊するため、有効バケットを「キー昇順」でソートして書き出す
             const auto& table = pos_index.get_table();
             std::vector<const FlatMapBucket*> sorted_buckets;
@@ -751,15 +753,15 @@ int main(int argc, char* argv[]) {
             // 3. 有効なバケット数を書き込む
             uint64_t valid_bucket_count = static_cast<uint64_t>(sorted_buckets.size());
             out_idx.write(reinterpret_cast<const char*>(&valid_bucket_count), sizeof(valid_bucket_count));
-        
+
             // 4. ソートされた有効なバケットのデータのみをファイルに詰める
             for (const auto* bucket_ptr : sorted_buckets) {
                 uint64_t bkey = bucket_ptr->key;
                 out_idx.write(reinterpret_cast<const char*>(&bkey), sizeof(bkey));
-    
+
                 uint64_t val_size = static_cast<uint64_t>(bucket_ptr->size);
                 out_idx.write(reinterpret_cast<const char*>(&val_size), sizeof(val_size));
-                
+
                 for (size_t j = 0; j < bucket_ptr->size; ++j) {
                     uint32_t gid = bucket_ptr->values[j].gene_id;
                     uint32_t mpos = bucket_ptr->values[j].pos;
@@ -767,26 +769,26 @@ int main(int argc, char* argv[]) {
                     out_idx.write(reinterpret_cast<const char*>(&mpos), sizeof(mpos));
                 }
             }
-       
+
             out_idx.close();
             std::cout << "✅ Index compilation exported successfully." << std::endl;
-            return 0; 
+            return 0;
         }
     }
-    
+
     num_genes = gene_names.size();
-    
+
     std::vector<std::vector<double>> gene_depth(num_genes);
     for (uint32_t gid = 0; gid < num_genes; ++gid) {
         gene_depth[gid].resize(gene_seqs_2bit[gid].size(), 0.0);
     }
-    
+
     // キー形式: "gene_id:pos:REF:ALT" -> 値: 検出された重み(カウント)の合計
     std::vector<std::unordered_map<std::string, double>> thread_variant_hash_pools(num_threads);
 
     std::unordered_map<std::string, double> gene_counts;
     bool use_pigz = command_exists("pigz"), use_gzip = command_exists("gzip");
-    size_t CHUNK_SIZE = 10000; 
+    size_t CHUNK_SIZE = 10000;
     if (num_threads >= 10) CHUNK_SIZE = 100000;
     if (num_threads >= 30) CHUNK_SIZE = 300000;
     if (num_threads >= 60) CHUNK_SIZE = 600000;
@@ -801,15 +803,15 @@ int main(int argc, char* argv[]) {
     };
     // 遺伝子名 -> 発現データ（サンプル数分の配列を持つ）
     std::unordered_map<std::string, ExpressionData> global_matrix_map;
-    
+
     // サンプル位置特定用のインデックスカウンター
     size_t current_sample_idx = 0;
-    
+
     for (const auto& sample : sample_queue) {
         std::string file_out_prefix = out_prefix + "_" + sample.sample_name;
 
-        fastq1_file = sample.fq1; fastq2_file = sample.fq2; out_prefix  = sample.sample_name; 
-        
+        fastq1_file = sample.fq1; fastq2_file = sample.fq2; out_prefix  = sample.sample_name;
+
         std::cout << "🔄 Processing Target Sample: " << out_prefix << "..." << std::endl;
 
         std::ofstream out_query_rank;
@@ -819,7 +821,7 @@ int main(int argc, char* argv[]) {
         }
 
         gene_counts.clear();
-        for (uint32_t gid = 0; gid < num_genes; ++gid) std::fill(gene_depth[gid].begin(), gene_depth[gid].end(), 0.0); 
+        for (uint32_t gid = 0; gid < num_genes; ++gid) std::fill(gene_depth[gid].begin(), gene_depth[gid].end(), 0.0);
         for (int t = 0; t < num_threads; ++t) thread_variant_hash_pools[t].clear(); // 🎯 マップをクリア
 
         auto open_fast_stream = [use_pigz, use_gzip](const std::string& filename) -> FILE* {
@@ -856,7 +858,7 @@ int main(int argc, char* argv[]) {
             sam_out.open(file_out_prefix + ".sam"); sam_out << "@HD\tVN:1.6\tSO:unknown\n";
             for (uint32_t gid = 0; gid < num_genes; ++gid) sam_out << "@SQ\tSN:" << gene_names[gid] << "\tLN:" << gene_seqs_2bit[gid].size() << "\n";
         }
-    
+
         size_t total_reads = 0, valid_reads = 0, mapped_reads = 0;
         bool file_ended = false;
         fq1_in >> std::ws;
@@ -865,7 +867,7 @@ int main(int argc, char* argv[]) {
 
         while (!file_ended) {
             std::vector<PairReadData> chunk; chunk.reserve(CHUNK_SIZE);
-    
+
             if (is_fastq_input) {
                 while (chunk.size() < CHUNK_SIZE) {
                     if (!std::getline(fq1_in, l1)) { file_ended = true; break; }
@@ -900,7 +902,7 @@ int main(int argc, char* argv[]) {
                     size_t space1 = h1.find_first_of(" \t"); prd.id = (space1 != std::string::npos) ? h1.substr(1, space1 - 1) : h1.substr(1);
                     body_seq1 = "";
                     while (std::getline(fq1_in, l1)) {
-                        if (l1.empty()) continue; 
+                        if (l1.empty()) continue;
                         if (l1[0] == '>') { fasta_next_header1 = l1; break; }
                         if (l1.back() == '\r') l1.pop_back(); body_seq1 += l1;
                     }
@@ -910,7 +912,7 @@ int main(int argc, char* argv[]) {
                     chunk.push_back(std::move(prd));
                 }
             }
-    
+
             if (chunk.empty()) break;
 
         	#pragma omp parallel reduction(+:total_reads, valid_reads, mapped_reads)
@@ -925,7 +927,7 @@ int main(int argc, char* argv[]) {
 
                 #pragma omp for schedule(static)
                 for (size_t c_idx = 0; c_idx < chunk.size(); ++c_idx) {
-                    auto& prd = chunk[c_idx]; 
+                    auto& prd = chunk[c_idx];
 
                 	// 🎯 Put this right where a fresh read or chunk processing starts (Outside the strand loop!)
                     struct RankSlot { uint32_t gid; uint32_t hits; double q_cov; bool valid; };
@@ -937,10 +939,10 @@ int main(int argc, char* argv[]) {
                     }
 
                 	if (is_pair_end) {
-                        total_reads += 2; 
+                        total_reads += 2;
                         size_t r1_len = prd.r1_seq_2bit.size(), r2_len = prd.r2_seq_2bit.size();
                         if (r1_len < kmer_len || r2_len < kmer_len) continue;
-    
+
                         std::vector<DetectedVariant> r1_local_variants;
                         std::vector<DetectedVariant> r2_local_variants;
 
@@ -1043,10 +1045,10 @@ int main(int argc, char* argv[]) {
                                 uint32_t gene_id = r1_gid;
                                 valid_reads += 2; mapped_reads += 2;
                                 local_gene_counts[gene_id] += 1.0;
-                                continue; 
+                                continue;
                             }
                         }
-                        
+
                         uint32_t gene_id = r1_gid;
                         const auto& ref_seq = gene_seqs_2bit[gene_id];
                         valid_reads += 2; mapped_reads += 2;
@@ -1065,9 +1067,9 @@ int main(int argc, char* argv[]) {
 
                         // 🧬 Variant/Indel Scan Track (PE R1)
                         if (p1 >= 0 && (p1 + r1_len) <= ref_seq.size()) {
-                            for (size_t idx = 0; idx < r1_len; ++idx) { 
+                            for (size_t idx = 0; idx < r1_len; ++idx) {
 #pragma omp atomic
-                                gene_depth[gene_id][p1 + idx] += 0.5; 
+                                gene_depth[gene_id][p1 + idx] += 0.5;
                             }
                             for (const auto& var : r1_local_variants) {
                                 std::string key = std::to_string(var.gene_id) + ":" + std::to_string(var.pos) + ":" + var.ref_str + ":" + var.alt_str;
@@ -1077,9 +1079,9 @@ int main(int argc, char* argv[]) {
 
                         // 🧬 Variant/Indel Scan Track (PE R2)
                         if (p2 >= 0 && (p2 + r2_len) <= ref_seq.size()) {
-                            for (size_t idx = 0; idx < r2_len; ++idx) { 
+                            for (size_t idx = 0; idx < r2_len; ++idx) {
 #pragma omp atomic
-                                gene_depth[gene_id][p2 + idx] += 0.5; 
+                                gene_depth[gene_id][p2 + idx] += 0.5;
                             }
                             for (const auto& var : r2_local_variants) {
                                 std::string key = std::to_string(var.gene_id) + ":" + std::to_string(var.pos) + ":" + var.ref_str + ":" + var.alt_str;
@@ -1094,28 +1096,28 @@ int main(int argc, char* argv[]) {
                         total_reads++;
                         size_t read_len = prd.r1_seq_2bit.size();
                         if (read_len < kmer_len) continue;
-    
+
                         std::vector<std::vector<uint8_t>> strands = {prd.r1_seq_2bit};
                         if (!is_strand_specific && !is_protein_mode) strands.push_back(reverse_complement_2bit(prd.r1_seq_2bit));
-    
+
                         uint32_t top_h1 = 0, top_h2 = 0; int32_t top_off1 = -1, top_off2 = -1; uint32_t top_gid = 0; bool is_rc_best = false;
 
                         std::unordered_map<uint32_t, std::vector<int32_t>> hits_by_gene;
-                    	
+
                         for (size_t st = 0; st < strands.size(); ++st) {
-                            hits_by_gene.clear(); 
+                            hits_by_gene.clear();
                         	size_t num_windows = read_len - kmer_len;
                             // ⭕ シングルエンド（SE）側のk-mer検索スライスを正しく取得
                             for (size_t i = 0; i <= num_windows; i += read_window_step) {
                                 uint64_t packed = pack_initial_kmer(strands[st], i, kmer_len, is_protein_mode) & kmer_mask;
-                                
+
                                 // 🎯 ここで find_fast を呼び出して slice を取得する記述が漏れていました
-                                auto slice = pos_index.find_fast(packed); 
-                                
+                                auto slice = pos_index.find_fast(packed);
+
                                 if (slice.first) {
                                     const MatchInfo* hits = slice.first; // 連続するメモリを指す生のポインタ
                                     uint32_t hit_size = slice.second;
-                                    for (uint32_t s = 0; s < hit_size; ++s) { 
+                                    for (uint32_t s = 0; s < hit_size; ++s) {
                                         int32_t offset = static_cast<int32_t>(hits[s].pos) - i;
                                         hits_by_gene[hits[s].gene_id].push_back(offset);
                                     }
@@ -1132,14 +1134,14 @@ int main(int argc, char* argv[]) {
                                     if (c.second > h1) { h2 = h1; o2 = o1; h1 = c.second; o1 = c.first; }
                                     else if (c.second > h2) { h2 = c.second; o2 = c.first; }
                                 }
-                            	
+
                                 if (is_protein_mode) {
                                     // 💡 Your elegant brute-force cumulative count strategy for Murphy10
-                                    uint32_t current_score = h1 + h2; 
+                                    uint32_t current_score = h1 + h2;
 
                                     size_t effective_step = window_step * read_window_step;
                                     if (effective_step == 0) effective_step = 1;
-                        
+
                                     double max_q_kmers = (read_len >= kmer_len) ? static_cast<double>((read_len - kmer_len + effective_step) / effective_step) : 1.0;
                                     if (max_q_kmers < 1.0) max_q_kmers = 1.0;
                                     double q_cov_pct = (static_cast<double>(current_score) / max_q_kmers) * 100.0;
@@ -1154,9 +1156,9 @@ int main(int argc, char* argv[]) {
                                             break;
                                         }
                                     }
-                                	
+
                                 }
-                            	
+
                                 if (h1 > top_h1) { top_h1 = h1; top_h2 = h2; top_off1 = o1; top_off2 = o2; top_gid = gid; is_rc_best = (st == 1); }
                             }
                         }
@@ -1166,7 +1168,7 @@ int main(int argc, char* argv[]) {
                         } else {
                           if (top_h1 < 3) continue; // 塩基配列モードは従来のまま
                         }
-                        
+
                         // バリアントコール有効時、2個目のピークがなければ即次のリードへ
                         if (enable_variant_calling) {
                             if (top_off2 == -1 || top_h2 < 2) {
@@ -1174,14 +1176,14 @@ int main(int argc, char* argv[]) {
                                 uint32_t gene_id = top_gid;
                                 valid_reads++; mapped_reads++;
                                 local_gene_counts[gene_id] += 1.0;
-                                continue; 
+                                continue;
                             }
                         }
-                        
+
                         uint32_t gene_id = top_gid;
                         const auto& ref_seq = gene_seqs_2bit[gene_id];
                         if (top_off1 < 0 || (top_off1 + static_cast<int32_t>(read_len)) > static_cast<int32_t>(ref_seq.size())) continue;
-                        
+
                         valid_reads++; mapped_reads++;
                         local_gene_counts[gene_id] += 1.0;
 
@@ -1198,7 +1200,7 @@ int main(int argc, char* argv[]) {
 
                             size_t effective_step = window_step * read_window_step;
                             if (effective_step == 0) effective_step = 1;
-                            
+
                             for (int r = 0; r < 5; ++r) {
                                 if (strand_ranks[active_strand][r].valid) {
                                     uint32_t g = strand_ranks[active_strand][r].gid;
@@ -1218,10 +1220,10 @@ int main(int argc, char* argv[]) {
                                     size_t r_end = r_start + actual_mapped_span;
                                     if (r_end > r_len) r_end = r_len;
 
-                                    ss << "\t" << gene_names[g] << "(" 
-                                       << std::fixed << std::setprecision(1) << strand_ranks[active_strand][r].q_cov << "%/" 
-                                       << r_cov_pct << "%/" << static_cast<int>(hits) << ")[" 
-                                       << read_len << ":" << r_len << "]{Q:[1-" 
+                                    ss << "\t" << gene_names[g] << "("
+                                       << std::fixed << std::setprecision(1) << strand_ranks[active_strand][r].q_cov << "%/"
+                                       << r_cov_pct << "%/" << static_cast<int>(hits) << ")["
+                                       << read_len << ":" << r_len << "]{Q:[1-"
                                        << actual_mapped_span << "]:R:[" << (r_start + 1) << "-" << r_end << "]}";
                                 } else {
                                     ss << "\t-";
@@ -1232,9 +1234,9 @@ int main(int argc, char* argv[]) {
 
                         if (!enable_variant_calling) continue;
 
-                        for (size_t idx = 0; idx < read_len; ++idx) { 
+                        for (size_t idx = 0; idx < read_len; ++idx) {
 #pragma omp atomic
-                            gene_depth[gene_id][top_off1 + idx] += 1.0; 
+                            gene_depth[gene_id][top_off1 + idx] += 1.0;
                         }
                         int32_t block_snp_start = 999999, block_snp_end = -1;
 
@@ -1253,20 +1255,20 @@ int main(int argc, char* argv[]) {
                                     std::string ref_allele(1, bit_to_char(ref_seq[vcf_pos])), alt_allele = ref_allele;
                                     if (is_deletion) {
                                         for (int32_t d = 0; d < indel_len; ++d) ref_allele += bit_to_char(ref_seq[global_anchor_pos + d]);
-                                        
+
                                         // 🎯 【変更】ハッシュマップへカウントアップ集約
                                         std::string key = std::to_string(gene_id) + ":" + std::to_string(vcf_pos) + ":" + ref_allele + ":" + alt_allele;
                                         thread_variant_hash_pools[tid][key] += 1.0;
-                                        
+
                                         block_snp_start = shifted_read_idx > 5 ? shifted_read_idx - 5 : 0; block_snp_end = shifted_read_idx + 5;
                                     } else {
                                         if (shifted_read_idx + indel_len <= read_len) {
                                             for (int32_t d = 0; d < indel_len; ++d) alt_allele += bit_to_char(strands[is_rc_best ? 1 : 0][shifted_read_idx + d]);
-                                            
+
                                             // 🎯 【変更】ハッシュマップへカウントアップ集約
                                             std::string key = std::to_string(gene_id) + ":" + std::to_string(vcf_pos) + ":" + ref_allele + ":" + alt_allele;
                                             thread_variant_hash_pools[tid][key] += 1.0;
-                                            
+
                                             block_snp_start = shifted_read_idx; block_snp_end = shifted_read_idx + indel_len + 5;
                                         }
                                     }
@@ -1279,7 +1281,7 @@ int main(int argc, char* argv[]) {
                             if (static_cast<int32_t>(idx) >= block_snp_start && static_cast<int32_t>(idx) <= block_snp_end) continue;
                             uint8_t r_base_bit = ref_seq[top_off1 + idx], q_base_bit = strands[is_rc_best ? 1 : 0][idx];
                             if (r_base_bit != q_base_bit) {
-                                std::string key = std::to_string(gene_id) + ":" + std::to_string(top_off1 + idx) + ":" + 
+                                std::string key = std::to_string(gene_id) + ":" + std::to_string(top_off1 + idx) + ":" +
                                                   std::string(1, bit_to_char(r_base_bit)) + ":" + std::string(1, bit_to_char(q_base_bit));
                                 thread_variant_hash_pools[tid][key] += 1.0; // シングルエンドなので重みは1.0固定
                             }
@@ -1304,13 +1306,13 @@ int main(int argc, char* argv[]) {
 
             if (is_pair_end) {
                 double p_map = (total_reads > 0) ? ((double)mapped_reads / total_reads * 100.0) : 0.0;
-                std::cerr << "⏳ Progress: " << (total_reads / 2) << " pairs processed... (Mapped: " 
+                std::cerr << "⏳ Progress: " << (total_reads / 2) << " pairs processed... (Mapped: "
                           << (mapped_reads / 2) << " [" << std::fixed << std::setprecision(1) << p_map << "%])" << std::endl;
             } else {
                 double p_valid = (total_reads > 0) ? ((double)valid_reads / total_reads * 100.0) : 0.0;
                 double p_map   = (total_reads > 0) ? ((double)mapped_reads / total_reads * 100.0) : 0.0;
-                std::cerr << "⏳ Progress: " << total_reads << " reads... (Hit>=1: " 
-                          << valid_reads << " [" << std::fixed << std::setprecision(1) << p_valid << "%] | Mapped: " 
+                std::cerr << "⏳ Progress: " << total_reads << " reads... (Hit>=1: "
+                          << valid_reads << " [" << std::fixed << std::setprecision(1) << p_valid << "%] | Mapped: "
                           << mapped_reads << " [" << p_map << "%])" << std::endl;
             }
 
@@ -1334,7 +1336,7 @@ int main(int argc, char* argv[]) {
 
         if (!is_protein_mode) {
             std::string count_filename = file_out_prefix + "_counts.txt"; std::ofstream out_counts(count_filename);
-            
+
             // ====================================================================
             // 📊 【ピンポイント追加】正確な TPM (Transcripts Per Million) の事前計算
             // ====================================================================
@@ -1353,31 +1355,31 @@ int main(int argc, char* argv[]) {
 
             // TSVヘッダーにLengthとTPM列を安全に拡張
             out_counts << "Gene_ID\tLength\tCount\tTPM\n";
-            
+
             // 遺伝子名ソート用のメタデータマップを生成
             std::vector<std::pair<std::string, uint32_t>> sorted_output_genes;
             for (uint32_t gid = 0; gid < num_genes; ++gid) {
                 sorted_output_genes.push_back({gene_names[gid], gid});
             }
             std::sort(sorted_output_genes.begin(), sorted_output_genes.end());
-            
+
             // 各遺伝子を名前順にファイルへ書き出し
             for (const auto& pair : sorted_output_genes) {
                 std::string gname = pair.first;
                 uint32_t gid = pair.second;
                 double count = gene_counts[gname];
                 size_t len = gene_seqs_2bit[gid].size();
-                
+
                 // TPMの算出式: (標準化値 / 全標準化値の総和) * 1,000,000
                 double tpm = 0.0;
                 if (total_normalized_sum > 0.0) {
                     tpm = (normalized_len_counts[gid] / total_normalized_sum) * 1000000.0;
                 }
 
-                out_counts << gname << "\t" << len << "\t" 
-                           << std::fixed << std::setprecision(2) << count << "\t" 
+                out_counts << gname << "\t" << len << "\t"
+                           << std::fixed << std::setprecision(2) << count << "\t"
                            << std::fixed << std::setprecision(4) << tpm << "\n";
-                
+
                 if (global_matrix_map.find(gname) == global_matrix_map.end()) {
                     global_matrix_map[gname] = { len, std::vector<double>(sample_queue.size(), 0.0), std::vector<double>(sample_queue.size(), 0.0) };
                 }
@@ -1407,7 +1409,7 @@ int main(int argc, char* argv[]) {
                     double weight = pair.second;
 
                     std::string locus_key = gene_names[gid] + ":" + std::to_string(pos) + ":" + ref;
-                    final_variant_map[locus_key][alt] += weight; 
+                    final_variant_map[locus_key][alt] += weight;
                     variant_meta[locus_key] = {gid, pos};
                 }
                 thread_variant_hash_pools[t].clear(); // メモリ解放
@@ -1532,7 +1534,7 @@ int main(int argc, char* argv[]) {
         // 2. メモリマップから一撃でダンプ（ディスクI/O、線形探索は完全にゼロ）
         for (const std::string& gname : sorted_genes) {
             const auto& data = global_matrix_map[gname];
-            
+
             out_matrix_counts << gname << "\t" << data.length;
             out_matrix_tpm << gname << "\t" << data.length;
 
@@ -1552,4 +1554,3 @@ int main(int argc, char* argv[]) {
     std::cout << "🏁 Execution completed." << std::endl;
     return 0;
 }
-
